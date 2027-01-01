@@ -1,0 +1,4 @@
+* text=auto eol=lf
+snapshot.json -text
+seen.json -text
+docs/index.html -text

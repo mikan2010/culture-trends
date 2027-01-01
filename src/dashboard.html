@@ -1,0 +1,165 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-SCRIPT_HASH'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>書籍と音楽 ｜ 注目の転換点</title>
+<meta name="description" content="日本語版Wikipediaの日別閲覧数から書籍・音楽の注目の変化点を探る。作品と作り手、ジャンルと作風、昭和からの生産記録を比較。">
+<meta name="referrer" content="no-referrer">
+<style>/*STYLE*/</style></head><body>
+<header class="masthead">
+<!--ART-->
+<div class="mast-copy">
+  <div class="eyebrow">Culture Trends<span> / </span>Japan</div>
+  <h1>書籍と音楽<span>　</span>注目の転換点</h1>
+  <p id="scope"></p>
+</div>
+</header>
+<main><nav id="nav" aria-label="分析ページ"></nav><div id="panel"></div>
+<footer><span id="statusline"></span><div><button class="link" data-nav="3">集計方法と出典</button>
+<a href="https://github.com/mikan2010/culture-trends" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div></footer></main>
+<dialog id="modal" aria-label="記事の詳細"></dialog>
+<noscript>このページの集計とグラフにはJavaScriptが必要です。</noscript>
+<script>
+'use strict';
+const D=/*DATA*/null;
+/*CREDITS*/
+const $=id=>document.getElementById(id), E=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),N=x=>x==null?'—':x.toLocaleString('ja-JP'),P=x=>x==null?'—':x.toFixed(3)+'%',S=(x,d=3)=>x==null?'—':(x>0?'+':'')+x.toFixed(d), sign=(x,d=3)=>'<span class="'+(x>=0?'pos':'neg')+'">'+S(x,d)+'</span>', sum=a=>a.reduce((v,w)=>v+w,0);
+const md=i=>D.dates[i]?.slice(5).replace('-','/'), range=(i,j)=>md(i)+'–'+md(j), gkeys=Object.keys(D.groups), nw=D.dates.length/7;
+const arts=Object.entries(D.units), artIds=new Map(arts.map(([t],i)=>[t,i]));
+const ext=(url,t)=>'<a target="_blank" rel="noopener noreferrer" href="'+E(url)+'">'+E(t)+'</a>';
+const article=t=>'<button class="link" data-article="'+artIds.get(t)+'">'+E(t)+'</button>';
+const routes=['overview','monthly','articles','sources','history','taste'];
+const tabs=['全体と変化点','出版・音楽の月別件数','作品・人物を探す','集計方法と出典','昭和・平成・令和','ジャンルと作風'];
+let tab=0,k='book',w=nw-1,safe=true,ev=-1,mi={ndl:0,musicbrainz:0},pageno=0;
+for(const name in mi)mi[name]=D.months[name].months.length-1;
+$('scope').textContent=D.dates[0].replaceAll('-','.')+' – '+D.dates.at(-1).replaceAll('-','.')+'（UTC）　｜　日本語版Wikipedia・'+N(D.distinct)+'記事';
+function mini(a){const m=Math.max(...a,0.00001);return '<div class="mini" aria-hidden="true">'+a.map(v=>'<i style="height:'+100*v/m+'%"></i>').join('')+'</div>'}
+function bars(a,labels,active,cmd,fmt,alerts=[]){
+const max=Math.max(.000001,...a);return '<div class="scroll"><div class="chart" style="min-width:'+Math.max(560,53*a.length)+'px">'+a.map((v,i)=>'<button '+cmd+'="'+i+'" class="'+(alerts.includes(i)?'alert':'')+'" aria-pressed="'+(i===active)+'"><b>'+fmt(v)+'</b><span class="fig"><i style="height:'+100*v/max+'%"></i></span>'+labels[i]+(alerts.includes(i)?' ※':'')+'</button>').join('')+'</div></div>'}
+$('statusline').textContent='集計済み　'+new Date(D.asof).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+'（日本時間）';
+const wikiScope=$('scope').textContent;
+function show(n=tab){
+$('scope').textContent=({5:D.dates[0]+' 〜 '+D.dates.at(-1)+'　｜　曲・作り手・本の特徴別に見る注目度',1:'国立国会図書館サーチとMusicBrainz　｜　刊行・リリースの月次集計',4:'1926年からの記録　｜　音楽のリリース・アナログ盤生産と、最近の注目作'})[n]||wikiScope;
+$('scope').innerHTML=$('scope').textContent.split('　｜　').map(s=>'<span>'+E(s)+'</span>').join('<i aria-hidden="true">｜</i>');
+tab=n;$('nav').innerHTML=[0,5,2,4,1,3].map(i=>'<button aria-pressed="'+(i===n)+'" data-nav="'+i+'">'+tabs[i]+'</button>').join('');
+if(!n)overview();if(n===1)months();if(n===2)library();if(n===3)methods();if(n===4)historyView();if(n===5)tasteView()}
+function attribution(v){
+if(!v.attribution)return '';
+return '<h3 class="space">作品をまたいだ寄与</h3><p class="muted">関連する記事が複数あれば寄与を合計します。複数の名義や分類がある記事は等分。各分類内の順位は寄与の絶対値順です。</p><div class="scroll"><table><tr><th>分類</th><th>関連項目</th><th>記事数</th><th>寄与 pt</th></tr>'+Object.entries(v.attribution).map(([label,a])=>a.map(([name,x,count],j)=>'<tr><td>'+(j?'':E(label))+'</td><td style="white-space:normal;text-align:left">'+E(name)+'</td><td>'+count+'</td><td>'+sign(x,4)+'</td></tr>').join('')).join('')+'</table></div>'
+}
+function sources(v){
+const matched=D.context.filter(x=>x.groups.includes(k)&&x.date>=D.dates[v.i]&&x.date<=D.dates[v.i+6]);
+if(!matched.length)return '';
+return '<div class="call"><h3>この期間に起きたこと</h3>'+matched.map(x=>'<p class="space"><strong>'+x.date+'</strong>　'+E(x.text)+' '+ext(x.url,x.source)+'</p>').join('')+'<p class="muted">集計後に報道などで確認した出来事です。時期の一致だけでは原因は特定できません。</p></div>'
+}
+function overview(){
+let g=D.groups[k],a=g.weeks,events=safe?g.safe:g.events;
+if(ev>=events.length)ev=-1;
+let rows=gkeys.map(key=>{let r=D.groups[key],z=r.weeks.at(-1);
+return '<tr class="'+(k===key?'active':'')+'"><td><button class="link" data-k="'+key+'">'+r.name+'</button></td><td>'+mini(r.weeks.map(x=>x.after))+'</td><td>'+P(z.after)+'</td><td>'+sign(z.diff)+'</td><td>'+N(r.breadth.at(-1))+'</td><td>'+N(r.subTotal.at(-1))+'</td></tr>'}).join('');
+let turns=g.curve.filter(x=>x.turn||x.flex).map(x=>'<button data-w="'+x.i+'" class="chip" aria-pressed="'+(ev<0&&x.i===w)+'">'+md(x.i*7)+'週 '+[x.turn,x.flex?'変曲候補':''].filter(Boolean).join('・')+'</button>').join('');
+let active=ev>=0?events[ev]:a[w];let i=active.i;
+let intro='<section><div class="between"><h2>どの分野に関心が集まったか</h2><b class="tag">直近週　'+range(D.dates.length-7,D.dates.length-1)+'</b></div><p class="muted">日別上位約1,000記事の閲覧数に占める割合。購入や再生の多さはこの指標からは分かりません。</p><div class="scroll"><table class="space" id="overviewList"><thead><tr><th>分野を選択</th><th>推移（行別目盛）</th><th>直近の構成比</th><th>前週差 pt</th><th>記事数</th><th>上位内の閲覧数</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="muted">各分野を押すと週別の内訳に移動します。圏外の閲覧数は含みません。1 pt は構成比の1パーセントポイントです。</p></section>';
+
+const recent=D.groups[k].weeks.at(-1);
+const driver=(items,label)=>items.length?'<div><span>'+label+'</span><br>'+article(items[0][0])+'　'+sign(items[0][1],4)+' pt</div>':'';
+intro+='<section class="latest"><div class="between"><h2>'+E(g.name)+'の前週差に最も影響した記事</h2>'+
+  '<button data-nav="5">ジャンルと作風を見る</button></div><p class="muted">'+range(D.dates.length-7,D.dates.length-1)+' の構成比への寄与を増減別に表示</p>'+
+  '<div class="drivers">'+driver(recent.up,'押し上げ')+driver(recent.down,'押し下げ')+'</div></section>';
+const picks=gkeys.flatMap(key=>D.groups[key].safe.map((e,index)=>({e,index,key}))).filter(({e,key})=>D.context.some(c=>c.date>=D.dates[e.i]&&c.date<=D.dates[e.i+6]&&c.groups.includes(key)));
+let contextPart='';
+if(picks.length)contextPart='<section><h2>変化と出来事が重なった期間</h2><p class="muted">集計後に背景を照合した例。選択すると、前後の比較と出典を表示します。</p><div class="row space">'+picks.sort((a,b)=>a.e.i-b.e.i).map(({e,index,key})=>'<button data-pick="'+key+'/'+index+'">'+md(e.i)+'から　'+D.groups[key].name+'　'+S(e.diff)+' pt</button>').join('')+'</div></section>';
+let graph='<section id="weekly"><div class="between"><h2>'+g.name+'の週間構成比</h2><small>週の初日を表示 ・ 棒を選ぶと前週と比較</small></div>'+bars(a.map(x=>x.after),a.map(x=>md(x.i)),ev<0?w:-1,'data-w',P,[...new Set(D.bad.map(j=>Math.floor(j/7)))])+
+(D.bad.length?'<p class="muted caution">※ 掲載下限が異常に高かった日を含む週。構成比は全日を含みます。</p>':'')+'<div class="row space">'+(turns||'山・谷・変曲候補なし')+'</div><p class="muted">山・谷は上昇と下降の反転、変曲候補は週ごとの増減幅の変化が反転した箇所です。いずれも全日を使った参考値です。</p></section>';
+let cuts='<section><div class="between"><h2>前後7日で差が大きかった日</h2><div class="row"><button data-safe="1" aria-pressed="'+safe+'">注意日の影響を抑える</button><button data-safe="0" aria-pressed="'+(!safe)+'">全日を含める</button></div></div><p class="muted">候補日の前7日間と当日以降7日間の構成比を比較。差の絶対値が '+(safe?g.cutSafe:g.cut)?.toFixed(3)+' pt 以上で、境界が7日以上離れた候補を表示。</p><div class="row space">'+(events.map((v,j)=>'<button class="chip" aria-pressed="'+(ev===j)+'" data-ev="'+j+'">'+md(v.i)+'から <b>'+S(v.diff)+' pt</b>'+(v.caution?' ※':'')+'</button>').join('')||'しきい値を超える候補はありません。')+'</div><p class="muted">'+(safe?'注意日と比較相手の同じ曜日を両方外し、4曜日以上残る場合のみ比較します。':'掲載下限が急上昇した日も集計します。')+' 日付は変化の境界の推定です。</p></section>';
+$('panel').innerHTML=intro+graph+contextPart+cuts+'<section id="explain">'+detail(g,active,ev>=0)+'</section>'+subgroups(g,active)+'<div class="muted space">推定分類と外れ日の定義は「集計方法と出典」をご覧ください。</div>'
+}
+function detail(g,v,event){
+let i=v.i; if(!i)return '<h2>'+range(0,6)+'　最初の週</h2><p>構成比 '+P(v.after)+'。比較用の前週は期間外です。</p>';
+let z=g.curve.find(x=>x.i===i/7),f=event?'変化点候補':'週次比較';
+let block=(name,entries)=>'<div><h3>'+name+' <small>寄与度 pt</small></h3><table class="decomp">'+(entries.map(([t,x])=>'<tr><td>'+article(t)+'</td><td>'+sign(x,4)+'</td></tr>').join('')||'<tr><td>該当なし</td></tr>')+'</table></div>';
+let txt='<div class="between"><h2>'+f+'　'+range(i-7,i-1)+' → '+range(i,i+6)+'</h2><span class="tag">'+v.days+'曜日ずつ比較</span></div><div class="call"><p class="lead">'+P(v.before)+' → '+P(v.after)+'　'+sign(v.diff)+' pt</p><p>分野の上位内閲覧数は '+N(v.level[0])+' → '+N(v.level[1])+'、全分野の合計は '+N(v.n[0])+' → '+N(v.n[1])+'。</p><p>前期間からの上位入り '+v.new+'件　継続 '+v.both+'件　圏外へ '+v.gone+'件</p></div>';
+txt+='<p>日別の上位500件に絞った場合は '+sign(v.top500diff)+' pt。'+(v.top500diff*v.diff>0?'変化の向きは同じです。':'集計範囲により結果が変わります。')+'</p>';
+if(v.check)txt+='<div class="note">注意日と対応曜日を除くと '+v.check.days+'曜日で '+S(v.check.diff)+' pt。'+(v.check.days<4?'比較可能な曜日が少ないため解釈には注意が必要です。':'')+'</div>';
+if(event&&safe&&v.caution)txt+='<div class="note">'+(v.days<5?'比較できたのは4曜日のみです。':'')+'注意日を含む全日での差は '+S(v.raw.diff)+' pt です。</div>';
+if(!event&&z)txt+='<p>前週から '+sign(z.left)+' pt、翌週へ '+sign(z.right)+' pt。'+(z.turn?'この週は「'+z.turn+'」です。':'')+(z.flex?'二階差分は '+S(z.prior)+' → '+S(z.acc)+' pt/週² で符号が反転。':'')+'</p>';
+if(event)txt+='<p>'+(v.follow==null?'さらに1週間後の持続性は未判定です。':'3期間に共通する'+v.followDays+'曜日で確認すると、翌7日間は '+P(v.follow)+'。'+(v.kept?'当初の変化幅の半分以上を維持しました。':'当初の変化幅の半分は維持しませんでした。'))+'</p>';
+return txt+sources(v)+'<div class="pair space">'+block('構成比を押し上げた記事',v.up)+block('構成比を押し下げた記事',v.down)+'</div><p class="muted">各記事の構成比の差を、増減別に最大5件ずつ表示します。圏外は上位内への寄与を0とし、実際の閲覧ゼロとはみなしません。寄与は因果関係を示しません。</p><p class="space">同じ曜日との差が最大だった日は '+md(v.daily[0][0])+'（'+sign(v.daily[0][1])+' pt）。</p>'+attribution(v)
+}
+function subgroups(g,v){
+const i=v.i,from=Math.max(0,i-7),to=i+6;let row={};
+const valid=j=>!(ev>=0&&safe&&(D.bad.includes(j)||D.bad.includes(j<i?j+7:j-7)));
+let denom=[0,0];for(let j=from;j<=to;j++)if(valid(j))denom[+(j>=i)]+=D.den[j];
+for(const [,u] of arts)if(u.k===k){let a=row[u.sub]??=[0,0];for(const [j,x] of u.points)if(j>=from&&j<=to&&valid(j))a[+(j>=i)]+=x}
+return '<section><h2>同じ期間の内訳</h2><div class="scroll"><table><tr><th>区分</th><th>前の期間</th><th>後の期間</th><th>差 pt</th></tr>'+Object.entries(row).map(([name,[a,b]])=>'<tr><td>'+E(name)+'</td><td>'+(i?P(a/denom[0]*100):'—')+'</td><td>'+P(b/denom[1]*100)+'</td><td>'+(i?sign((b/denom[1]-a/denom[0])*100):'—')+'</td></tr>').join('')+'</table></div></section>'
+}
+
+function months(){
+$('panel').innerHTML='<section><h2>刊行・リリースの登録件数</h2><p>上位に現れないタイトルも含め、2つの書誌・音楽データベースを別々に集計しました。新しい月ほど登録の遅れに注意が必要です。月を選ぶと分類別の動きを確認できます。</p></section>'+
+Object.entries(D.months).map(([id,m])=>{
+const a=m.months,j=mi[id],r=a[j],prev=a[j-1],year=a[j-12],isBook=id==='ndl';
+const names=Object.keys(r.groups).sort((x,y)=>prev?Math.abs(r.groups[y]-prev.groups[y])-Math.abs(r.groups[x]-prev.groups[x]):r.groups[y]-r.groups[x]);
+const diff=(x,y)=>y==null?'—':sign(x-y,0);
+return '<section><div class="between"><h2>'+(isBook?'図書の書誌件数':'日本発売コードを含む音楽リリース')+'</h2><small>'+(isBook?'国立国会図書館サーチ':'MusicBrainz')+'　単位は件</small></div>'+bars(a.map(x=>x.total),a.map(x=>x.month.slice(2).replace('-','/')),j,'data-'+id,N)+
+'<div class="call"><p class="lead">'+r.month+'　'+N(r.total)+'件</p><p>前月差 '+diff(r.total,prev?.total)+' 件　前年同月差 '+diff(r.total,year?.total)+' 件</p></div>'+
+'<div class="scroll"><table><thead><tr><th>'+(isBook?'日本十進分類法':'リリース種別')+'</th><th>全期間の推移</th><th>当月</th><th>前月</th><th>前月差</th><th>前年同月差</th></tr></thead><tbody>'+
+names.map(name=>'<tr><td>'+E(name)+'</td><td>'+mini(a.map(x=>x.groups[name]))+'</td><td>'+N(r.groups[name])+'</td><td>'+N(prev?.groups[name])+'</td><td>'+diff(r.groups[name],prev?.groups[name])+'</td><td>'+diff(r.groups[name],year?.groups[name])+'</td></tr>').join('')+'</tbody></table></div><p class="muted space">'+(isBook?'分類なし・複数分類があり得るため、各分類と合計は一致しない場合があります。年のみが判明する資料や年度末の刊行の影響にも注意してください。':'登録済みのリリース単位で、別仕様・別版を含みます。複数の国・発売日がある場合、日本での発売月に厳密に限定できません。')+' 前月差の絶対値順。推移は行ごとの目盛です。</p><p class="muted source">'+(isBook?ndlCredit():mbCredit())+'</p><details><summary>集計条件と取得先</summary><p>'+E(m.note)+'</p><p>取得記録 '+E(m.retrieved_at)+'</p>'+ext(m.urls[j],r.month+' の検索条件')+'</details></section>'}).join('')
+}
+function people(u){return [...u.props.P50||[],...u.props.P175||[]].join('、')}
+function library(){
+pageno=0;
+$('panel').innerHTML='<section id="articles"><h2>上位から見つけた '+N(arts.length)+' 記事</h2><p class="muted">書名や曲名のほか、取得できた著者・歌手・ジャンル・出版社等で絞り込めます。記事名を押すと、期間別の動き、関連作品、共通する特徴のある記事が開きます。</p><div class="row space"><input id="search" aria-label="記事や作者を検索" placeholder="曲名・作家・題材・ジャンルなど"><select id="filter" aria-label="分類"><option value="">全分類</option>'+[...new Set(arts.map(([,u])=>u.sub))].map(s=>'<option>'+E(s)+'</option>').join('')+'</select><select id="order" aria-label="並び順"><option value="gain">直近週の寄与増加順</option><option value="last">直近週の閲覧数順</option><option value="enter">直近週に初めて上位入り</option><option value="all">期間中の上位内閲覧数順</option><option value="long">上位入り日数順</option></select></div><div id="list"></div></section>';
+for(const t of ['search','filter','order'])$(t).oninput=()=>{pageno=0;list()};list()
+}
+function list(){
+const term=$('search').value.trim().toLowerCase(),cat=$('filter').value,order=$('order').value;
+const denom1=sum(D.den.slice(-7)),denom0=sum(D.den.slice(-14,-7)),gain=u=>100*(u.values.at(-1)/denom1-u.values.at(-2)/denom0);
+const key=u=>order==='gain'?gain(u):order==='all'?sum(u.values):order==='long'?u.points.length:u.values.at(-1);
+const hits=arts.filter(([t,u])=>(!cat||cat===u.sub)&&(!term||[t,...Object.values(u.props).flat(),...Object.values(u.tags||{}).flatMap(d=>Object.keys(d)),...(u.related||[]).map(x=>x[0])].join(' ').toLowerCase().includes(term))&&(order!=='enter'||u.points[0][0]>=D.dates.length-7)).sort((a,b)=>Number(b[0].toLowerCase()===term)-Number(a[0].toLowerCase()===term)||key(b[1])-key(a[1])||a[0].localeCompare(b[0],'ja'));
+let from=pageno*20;
+$('list').innerHTML='<div class="between"><small>'+N(hits.length)+' 件中 '+(hits.length?from+1:0)+'–'+Math.min(hits.length,from+20)+' 件</small><div class="row"><button data-pg="-1" '+(pageno?'':'disabled')+'>前へ</button><button data-pg="1" '+(hits.length>from+20?'':'disabled')+'>次へ</button></div></div><div class="scroll"><table><tr><th>記事名・関連人物</th><th>分類</th><th>上位入り日数</th><th>直近週の閲覧数</th><th>寄与の差 pt</th></tr>'+
+hits.slice(from,from+20).map(([t,u])=>'<tr><td>'+article(t)+'<div class="muted">'+E(people(u))+'</div></td><td>'+E(u.sub)+'</td><td>'+u.points.length+'</td><td>'+N(u.values.at(-1)||null)+'</td><td>'+sign(gain(u),4)+'</td></tr>').join('')+'</table></div><p class="muted">「初めて」は観測期間内に限ります。閲覧数の横線は、その週に上位入りがなかったことを表します。</p>'
+}
+function popup(i){
+let [t,u]=arts[i],p=u.props;
+let links=[ext('https://ja.wikipedia.org/wiki/'+encodeURIComponent(t.replaceAll(' ','_')), 'Wikipedia')];
+if(u.q)links.push(ext('https://www.wikidata.org/wiki/'+encodeURIComponent(u.q),'Wikidata'));
+if(u.mb)links.push(ext('https://musicbrainz.org/artist/'+encodeURIComponent(u.mb),'MusicBrainz'));
+if(p.P436)links.push(ext('https://musicbrainz.org/release-group/'+encodeURIComponent(p.P436[0]),'MusicBrainz 作品'));
+if(u.k==='book'&&!p.P212)links.push(ext('https://ndlsearch.ndl.go.jp/search?keyword='+encodeURIComponent(t.replace(/ \([^)]+\)$/,'')),'国会図書館で書名候補を検索'));
+if(u.k==='music'&&!p.P436)links.push(ext('https://musicbrainz.org/search?type=recording&method=indexed&query='+encodeURIComponent(t.replace(/ \([^)]+\)$/,'')),'MusicBrainzで曲名候補を検索'));
+if(p.P212)links.push(ext('https://ndlsearch.ndl.go.jp/search?keyword='+encodeURIComponent(p.P212[0]),'国会図書館でISBNを検索'));
+$('modal').dataset.current=i;
+$('modal').innerHTML='<div class="between sticky">'+(backStack.length?'<button data-backarticle>戻る</button>':'')+'<h2>'+E(t)+'</h2><button id="close">閉じる</button></div><p class="space"><span class="tag">'+E(u.sub)+'</span></p>'+
+[['著者・演奏者',people(u)],['ジャンル',p.P136?.join('、')],['出版社・レーベル',[...p.P123||[],...p.P264||[]].join('、')],['公表年の記載',p.P577?.join('・')]].filter(x=>x[1]).map(([a,b])=>'<p><b>'+a+'</b>　'+E(b)+'</p>').join('')+
+profile(t,u)+'<h3 class="space">期間中 '+u.points.length+' 日上位入り　合計 '+N(sum(u.values))+' 閲覧</h3><div class="scroll"><table><tr><th>週</th><th>上位入り</th><th>上位内閲覧数</th><th>構成比</th></tr>'+u.values.map((x,i)=>'<tr><td>'+range(i*7,i*7+6)+'</td><td>'+u.freq[i]+'日</td><td>'+N(x||null)+'</td><td>'+(x?P(100*x/sum(D.den.slice(i*7,i*7+7))):'—')+'</td></tr>').join('')+'</table></div><p class="muted space">圏外分は不明です。各タグは公開情報で確認できた範囲です。</p><div class="row">'+links.join('　')+'</div>';
+$('close').onclick=()=>$('modal').close();if(!$('modal').open)$('modal').showModal();$('modal').scrollTop=0
+}
+function methods(){
+let cnt=sum(D.rows),n=sum(D.eligible),m=sum(D.matched),foot=D.bad.map(i=>md(i)+'（'+N(D.floors[i])+'閲覧）').join('、');
+$('panel').innerHTML='<section id="methods"><h2>対象と読み方</h2><h3>作品名を指定せずに抽出</h3><p>期間は '+D.dates[0]+' から '+D.dates.at(-1)+' までの '+D.dates.length+' 日間（UTC）。毎日の日本語版Wikipedia上位約1,000件、延べ '+N(cnt)+' 行から、メインページや検索などの管理用ページを除いた '+N(n)+' 行が分母です。</p><p>異なる記事は '+N(D.distinct)+' 件、Wikidataの項目に対応した記事は '+N(D.mapped)+' 件（'+(100*D.mapped/D.distinct).toFixed(1)+'%）。これは照合率で、分類精度を示す数値ではありません。分類対象は '+N(arts.length)+' 件です。</p><h3>記事の分類</h3><p>Wikidataの種類、人物の職業・説明、記事名の補足語から規則で1分類に割り当てました。兼業者は説明の先頭の職業を優先し、作品とシリーズの統合記事は記事単位で扱います。映像化や報道などの関心も混ざります。分類漏れや誤分類があり得ます。</p><h3>構成比と変化点</h3><p>期間内の対象記事の上位内閲覧数を全分野の上位内閲覧数で割ります。各日の前後7日で構成比の差を計算し、その絶対値が中央値＋2×1.4826×中央絶対偏差以上（最低0.025 pt）の候補を差の大きい順に採用。7日未満の近接候補はまとめ、各分野最大6件です。統計的有意性の検定や予測は行っていません。</p><h3>掲載下限の変化を点検</h3><p>掲載下限の中央値の1.5倍と、中央値＋5×1.4826×中央絶対偏差の大きい方を超えた日を要注意とします。今回は '+N(D.cut)+' 閲覧が境界です。</p><div class="note">'+(foot||'注意日なし')+'</div><p>通常よりも順位に入るのが難しかった日です。対照用の集計では前後の同じ曜日をまとめて外します。データから特定の理由は断定できません。</p><h3>山・谷と変曲候補</h3><p>山と谷は週間構成比の前週差の符号が変わる週。変曲候補は前週差の差（二階差分）の符号が変わる区間の終わりの週です。小さな揺れを除くため、いずれも前後の絶対値が前週差の絶対値の中央値の45%以上かつ0.005以上の場合に表示します。滑らかな連続曲線の変曲点とは区別してください。</p><h3>閲覧と登録件数</h3><p>上位の閲覧数、図書の書誌件数、音楽のリリース登録件数は対象が違います。直接の合算や作品単位での数量の推定は行っていません。日本語版の閲覧には日本国外も含まれます。</p></section>'+
+creditPanel()+
+'<section><h2>取得記録</h2><p>集計日時 '+E(D.asof)+'</p><details class="space"><summary>日別の取得先と掲載下限</summary><div class="scroll"><table><tr><th>日付（UTC）</th><th>返却件数</th><th>集計対象</th><th>下限の閲覧数</th><th>分母の閲覧数</th></tr>'+D.sources.map((x,i)=>'<tr><td>'+ext(x.url,x.date)+'</td><td>'+D.rows[i]+'</td><td>'+D.eligible[i]+'</td><td>'+N(D.floors[i])+'</td><td>'+N(D.den[i])+'</td></tr>').join('')+'</table></div></details></section>'
+}
+document.addEventListener('click',e=>{
+let b=e.target.closest('button');if(!b||b.disabled)return;
+let a=b.dataset;
+if(a.nav!=null){if(location.hash!=='#'+routes[+a.nav])history.pushState(null,'','#'+routes[+a.nav]);show(+a.nav);window.scrollTo(0,0);return}
+if(a.dim){jump(a.dim,a.label,a.area);return}
+if(a.backarticle!=null){popup(backStack.pop());return}
+if(a.article!=null){
+ if($('modal').open)backStack.push(+$('modal').dataset.current);else backStack=[];
+ popup(+a.article);return}
+if(a.pg){pageno+=+a.pg;list();return}
+if(a.pick){let [key,idx]=a.pick.split('/');k=key;ev=+idx;safe=true;overview();$('explain').scrollIntoView({block:'start'});return}
+if(a.k){k=a.k;ev=-1;w=nw-1;overview();$('weekly').scrollIntoView({block:'start'});return}
+if(a.w!=null){w=+a.w;ev=-1;overview();$('explain').scrollIntoView({block:'start'});return}
+if(a.safe!=null){safe=a.safe==='1';ev=D.groups[k][safe?'safe':'events'].length?0:-1;overview();return}
+if(a.ev!=null){ev=+a.ev;overview();$('explain').scrollIntoView({block:'start'});return}
+for(const id in mi)if(a[id]!=null){mi[id]=+a[id];months();return}
+});
+/*PANELS*/
+/*TASTE*/
+function route(){if($('modal').open)$('modal').close();show(Math.max(0,routes.indexOf(location.hash.slice(1))))}
+window.addEventListener('hashchange',route);
+route()
+</script></body></html>

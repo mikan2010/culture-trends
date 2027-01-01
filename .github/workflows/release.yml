@@ -1,0 +1,98 @@
+name: Refresh and publish
+on:
+  push:
+    branches: [main]
+  schedule:
+    # Wednesday and a Saturday retry, 11:37 Japan time.
+    - cron: '37 2 * * 3,6'
+  workflow_dispatch:
+    inputs:
+      refresh:
+        description: Check for new complete weeks and months
+        type: boolean
+        default: true
+      probe:
+        description: Test live API access without publishing
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: publish-culture-trends
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && github.repository == 'mikan2010/culture-trends'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: write
+    outputs:
+      publish: ${{ steps.state.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Check API access without saving data
+        if: inputs.probe
+        run: python -B refresh.py --probe
+      - name: Refresh complete observation windows
+        if: "!inputs.probe && (github.event_name == 'schedule' || inputs.refresh)"
+        run: python -B refresh.py
+      - name: Rebuild and verify the public sample
+        run: |
+          python -B build.py
+          python -B -m unittest -v
+          python -B build.py --check
+          node -e "const html = require('fs').readFileSync('docs/index.html','utf8'); new (require('vm').Script)(html.split('<script>')[1].split('</script>')[0])"
+      - id: state
+        name: Check for changed data
+        run: |
+          publish=true
+          if git diff --quiet -- snapshot.json seen.json checksums.json docs/index.html; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            if [ "$GITHUB_EVENT_NAME" = schedule ]; then publish=false; fi
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+      - name: Keep only verified data in the next run
+        if: "!inputs.probe && steps.state.outputs.changed == 'true' && (github.event_name == 'schedule' || inputs.refresh)"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- snapshot.json seen.json checksums.json docs/index.html
+          git commit -m "Refresh verified cultural trend data"
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin HEAD:main
+      - name: Prepare single-page site
+        if: "!inputs.probe && steps.state.outputs.publish == 'true'"
+        run: |
+          mkdir -p "$RUNNER_TEMP/site"
+          cp docs/index.html "$RUNNER_TEMP/site/index.html"
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: "!inputs.probe && steps.state.outputs.publish == 'true'"
+        with:
+          path: ${{ runner.temp }}/site
+          retention-days: 1
+  deploy:
+    needs: build
+    if: "!inputs.probe && needs.build.outputs.publish == 'true'"
+    permissions:
+      pages: write
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish the verified HTML
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
