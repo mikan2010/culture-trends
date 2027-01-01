@@ -94,12 +94,12 @@ return '<section><h2>同じ期間の内訳</h2><div class="scroll"><table><tr><t
 }
 
 function months(){
-$('panel').innerHTML='<section><h2>刊行・リリースの登録件数</h2><p>上位に現れないタイトルも含め、2つの書誌・音楽データベースを別々に集計しました。新しい月ほど登録の遅れに注意が必要です。月を選ぶと分類別の動きを確認できます。</p></section>'+
+$('panel').innerHTML='<section><h2>刊行・リリースの登録件数</h2><p>上位に現れないタイトルも含め、2つの書誌・音楽データベースを別々に集計しました。新しい月ほど登録の遅れに注意が必要です。月を選ぶと分類別の動きを確認できます。取得は別々に行うため、収録期間が異なることがあります。</p></section>'+
 Object.entries(D.months).map(([id,m])=>{
 const a=m.months,j=mi[id],r=a[j],prev=a[j-1],year=a[j-12],isBook=id==='ndl';
 const names=Object.keys(r.groups).sort((x,y)=>prev?Math.abs(r.groups[y]-prev.groups[y])-Math.abs(r.groups[x]-prev.groups[x]):r.groups[y]-r.groups[x]);
 const diff=(x,y)=>y==null?'—':sign(x-y,0);
-return '<section><div class="between"><h2>'+(isBook?'図書の書誌件数':'日本発売コードを含む音楽リリース')+'</h2><small>'+(isBook?'国立国会図書館サーチ':'MusicBrainz')+'　単位は件</small></div>'+bars(a.map(x=>x.total),a.map(x=>x.month.slice(2).replace('-','/')),j,'data-'+id,N)+
+return '<section><div class="between"><h2>'+(isBook?'図書の書誌件数':'日本発売コードを含む音楽リリース')+'</h2><small>'+(isBook?'国立国会図書館サーチ':'MusicBrainz')+'　単位は件</small></div><p class="muted">収録期間　'+a[0].month+' 〜 '+a.at(-1).month+'　最終取得日 '+E(new Date(m.retrieved_at).toISOString().slice(0,10))+'（UTC）</p>'+bars(a.map(x=>x.total),a.map(x=>x.month.slice(2).replace('-','/')),j,'data-'+id,N)+
 '<div class="call"><p class="lead">'+r.month+'　'+N(r.total)+'件</p><p>前月差 '+diff(r.total,prev?.total)+' 件　前年同月差 '+diff(r.total,year?.total)+' 件</p></div>'+
 '<div class="scroll"><table><thead><tr><th>'+(isBook?'日本十進分類法':'リリース種別')+'</th><th>全期間の推移</th><th>当月</th><th>前月</th><th>前月差</th><th>前年同月差</th></tr></thead><tbody>'+
 names.map(name=>'<tr><td>'+E(name)+'</td><td>'+mini(a.map(x=>x.groups[name]))+'</td><td>'+N(r.groups[name])+'</td><td>'+N(prev?.groups[name])+'</td><td>'+diff(r.groups[name],prev?.groups[name])+'</td><td>'+diff(r.groups[name],year?.groups[name])+'</td></tr>').join('')+'</tbody></table></div><p class="muted space">'+(isBook?'分類なし・複数分類があり得るため、各分類と合計は一致しない場合があります。年のみが判明する資料や年度末の刊行の影響にも注意してください。':'登録済みのリリース単位で、別仕様・別版を含みます。複数の国・発売日がある場合、日本での発売月に厳密に限定できません。')+' 前月差の絶対値順。推移は行ごとの目盛です。</p><p class="muted source">'+(isBook?ndlCredit():mbCredit())+'</p><details><summary>集計条件と取得先</summary><p>'+E(m.note)+'</p><p>取得記録 '+E(m.retrieved_at)+'</p>'+ext(m.urls[j],r.month+' の検索条件')+'</details></section>'}).join('')

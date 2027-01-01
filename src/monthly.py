@@ -268,55 +268,37 @@ def _index_rows(container: Any, expected_groups: set[str], source: str) -> dict[
     return indexed
 
 
-def refresh_months(snapshot: dict, end_month: str, user_agent: str) -> bool:
-    """Keep the latest 14 complete months for NDL and MusicBrainz in ``snapshot``.
-
-    Requests are sequential. A month is committed for both sources only after
-    both monthly rows validate; if any request or response fails, the snapshot
-    remains unchanged and an exception is raised.
-    """
+def refresh_months(snapshot: dict, end_month: str, user_agent: str, *, source: str | None = None) -> bool:
+    """Refresh a whole 14-month window per source. Commit only complete requested windows."""
     targets = _target_months(end_month)
     if not isinstance(snapshot, dict):
         raise ValueError("snapshot must be a dictionary")
     month_data = snapshot.get("months")
-    if not isinstance(month_data, dict):
-        raise MonthlyRefreshError("snapshot must contain a months dictionary")
-    if "ndl" not in month_data or "musicbrainz" not in month_data:
-        raise MonthlyRefreshError("snapshot months must contain ndl and musicbrainz")
+    if not isinstance(month_data, dict) or set(month_data) != {"ndl", "musicbrainz"}:
+        raise MonthlyRefreshError("snapshot must contain both monthly sources")
 
-    ndl_old = month_data["ndl"]
-    mb_old = month_data["musicbrainz"]
-    ndl_index = _index_rows(ndl_old, set(NDL_GROUPS.values()), "ndl")
-    mb_index = _index_rows(mb_old, {label for label, _ in MB_GROUPS} | {MB_OTHER}, "musicbrainz")
+    sources = {
+        "ndl": (set(NDL_GROUPS.values()), _fetch_ndl_month),
+        "musicbrainz": ({label for label, _ in MB_GROUPS} | {MB_OTHER}, _fetch_musicbrainz_month),
+    }
+    if source is not None and source not in sources:
+        raise MonthlyRefreshError("unknown source")
     requester = _Requester(user_agent)
-
-    ndl_rows: list[dict[str, Any]] = []
-    mb_rows: list[dict[str, Any]] = []
-    for month in targets:
-        ndl_row = ndl_index.get(month)
-        mb_row = mb_index.get(month)
-        if ndl_row is None:
-            ndl_row = _fetch_ndl_month(month, requester)
-            if not _valid_row(ndl_row, month, set(NDL_GROUPS.values())):
-                raise MonthlyRefreshError(f"incomplete NDL data for {month}")
-        if mb_row is None:
-            mb_row = _fetch_musicbrainz_month(month, requester)
-            if not _valid_row(mb_row, month, {label for label, _ in MB_GROUPS} | {MB_OTHER}):
-                raise MonthlyRefreshError(f"incomplete MusicBrainz data for {month}")
-        ndl_rows.append(dict(ndl_row))
-        mb_rows.append(dict(mb_row))
-
-    changed = ndl_old["months"] != ndl_rows or mb_old["months"] != mb_rows
-    if not changed:
-        return False
-
-    retrieved_at = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
-    ndl_new = dict(ndl_old)
-    mb_new = dict(mb_old)
-    ndl_new["months"] = ndl_rows
-    mb_new["months"] = mb_rows
-    ndl_new["retrieved_at"] = retrieved_at
-    mb_new["retrieved_at"] = retrieved_at
-    month_data["ndl"] = ndl_new
-    month_data["musicbrainz"] = mb_new
-    return True
+    changes = {}
+    for name, (groups, fetch) in sources.items():
+        if source is not None and source != name:
+            continue
+        old = month_data[name]
+        index = _index_rows(old, groups, name)
+        rows = []
+        for month in targets:
+            row = index.get(month)
+            if row is None:
+                row = fetch(month, requester)
+                if not _valid_row(row, month, groups):
+                    raise MonthlyRefreshError(f"incomplete {name} data for {month}")
+            rows.append(dict(row))
+        if rows != old["months"]:
+            changes[name] = dict(old, months=rows, retrieved_at=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"))
+    month_data.update(changes)
+    return bool(changes)

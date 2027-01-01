@@ -144,6 +144,23 @@ class MonthlyTests(unittest.TestCase):
             with self.subTest(body=body), self.assertRaises(monthly.MonthlyRefreshError):
                 monthly._parse_musicbrainz(body, "2026-02")
 
+    def test_independent_refresh_during_outage_and_recovery(self):
+        snapshot = _snapshot()
+        old_music = copy.deepcopy(snapshot["months"]["musicbrainz"])
+        with mock.patch("src.monthly._fetch_ndl_month", return_value=_ndl_row("2026-12")) as ndl, \
+             mock.patch("src.monthly._fetch_musicbrainz_month", side_effect=monthly.MonthlyRefreshError("busy")) as music:
+            self.assertTrue(monthly.refresh_months(snapshot, "2026-12", "Test/1.0", source="ndl"))
+            music.assert_not_called()
+            with self.assertRaises(monthly.MonthlyRefreshError):
+                monthly.refresh_months(snapshot, "2026-12", "Test/1.0", source="musicbrainz")
+            self.assertEqual(snapshot["months"]["musicbrainz"], old_music)
+            self.assertEqual(snapshot["months"]["ndl"]["months"][-1]["month"], "2026-12")
+            music.side_effect = None
+            music.return_value = _mb_row("2026-12")
+            self.assertTrue(monthly.refresh_months(snapshot, "2026-12", "Test/1.0", source="musicbrainz"))
+            self.assertEqual(snapshot["months"]["musicbrainz"]["months"][-1]["month"], "2026-12")
+            self.assertEqual(ndl.call_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

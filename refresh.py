@@ -214,7 +214,7 @@ def probe_wiki(data,end,client,enrich):
 def update_windows(data,seen,client,end,sunday,month,enrich,refresh_months,now):
     changed=False
     errors=[]
-    # Isolate the two feeds. A failed feed retains its previous complete snapshot.
+    # Isolate the feeds. A failed feed retains its previous complete snapshot.
     if sunday>end:
         try:
             new,cache=deepcopy(data),deepcopy(seen)
@@ -223,14 +223,16 @@ def update_windows(data,seen,client,end,sunday,month,enrich,refresh_months,now):
             data,seen,changed=new,cache,True
         except Exception as exc:
             errors.append('weekly: '+str(exc)[:170])
-    if month>data['months']['ndl']['months'][-1]['month']:
+    for source in ('ndl','musicbrainz'):
+        if month<=data['months'][source]['months'][-1]['month']:
+            continue
         try:
             candidate=deepcopy(data)
-            if refresh_months(candidate,month,UA):
+            if refresh_months(candidate,month,UA,source=source):
                 validate(candidate)
                 data,changed=candidate,True
         except Exception as exc:
-            errors.append('monthly: '+str(exc)[:170])
+            errors.append(source+': '+str(exc)[:170])
     for error in errors:
         print('::warning::'+error.replace('%','%25').replace('\n',' ').replace('\r',' '))
     if not changed:
@@ -246,7 +248,7 @@ def update_windows(data,seen,client,end,sunday,month,enrich,refresh_months,now):
         checks[name]=hashlib.sha256(payload).hexdigest()
         (build.ROOT/name).write_bytes(payload)
     (build.ROOT/'checksums.json').write_bytes((json.dumps(checks,indent=2,sort_keys=True)+'\n').encode())
-    print('Prepared',data['dates'][-1],data['months']['ndl']['months'][-1]['month'])
+    print('Prepared',data['dates'][-1],{k:v['months'][-1]['month'] for k,v in data['months'].items()})
 
 
 if __name__=='__main__':

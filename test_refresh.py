@@ -42,7 +42,7 @@ class RollingWindow(unittest.TestCase):
 
     def test_interrupted_week_never_written(self):
         data=build.read_snapshot()
-        month=data['months']['ndl']['months'][-1]['month']
+        month=min(s['months'][-1]['month'] for s in data['months'].values())
         next_end=date.fromisoformat(data['dates'][-1])+timedelta(days=7)
         with patch('refresh.targets',return_value=(next_end,month)), \
              patch('refresh.top_day',side_effect=TimeoutError('mock timeout')), \
@@ -53,7 +53,7 @@ class RollingWindow(unittest.TestCase):
 
     def test_up_to_date_no_api_access(self):
         data=build.read_snapshot()
-        month=data['months']['ndl']['months'][-1]['month']
+        month=min(s['months'][-1]['month'] for s in data['months'].values())
         end=date.fromisoformat(data['dates'][-1])
         with patch('refresh.targets',return_value=(end,month)), \
              patch('refresh.Wikimedia.__call__',side_effect=AssertionError), \

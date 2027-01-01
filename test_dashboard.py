@@ -85,8 +85,9 @@ class Dashboard(unittest.TestCase):
 
     def test_interval(self):
         m=self.d['months']
-        self.assertEqual([x['month'] for x in m['ndl']['months']],[x['month'] for x in m['musicbrainz']['months']])
+        from src.monthly import _target_months
         for source in m.values():
+            self.assertEqual([r['month'] for r in source['months']],_target_months(source['months'][-1]['month']))
             self.assertEqual(len(source['months']),14)
             self.assertTrue(all(row['total']>0 for row in source['months']))
 
